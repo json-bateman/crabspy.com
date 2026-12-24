@@ -16,6 +16,8 @@ RUN go mod download
 RUN go install github.com/a-h/templ/cmd/templ@$(go list -m -f '{{.Version}}' github.com/a-h/templ)
 COPY . .
 RUN templ generate
+# Resized location cards; must exist before build since static/ is embedded.
+RUN go run ./cmd/thumbs
 # CGO_ENABLED=0 works because the app uses pure-Go modernc.org/sqlite; this
 # produces a static binary and lets Go cross-compile without a C toolchain.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \

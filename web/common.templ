@@ -6,8 +6,11 @@ templ Error(msg string) {
 	<div id="error">{ msg }</div>
 }
 
+// data-ignore-morph stops SSE room re-renders (e.g. a player joining) from
+// stripping the `open` attribute that showModal() set, which would otherwise
+// close or break an open dialog. Content refreshes when the parent view swaps.
 templ Dialog(id string, title string, body templ.Component) {
-	<dialog id={ id } class="dialog relative">
+	<dialog id={ id } class="dialog relative" data-ignore-morph>
 		<div class="flex items-center justify-center gap-2 mb-3">
 			<div class="dialog-title">{ title }</div>
 			<span

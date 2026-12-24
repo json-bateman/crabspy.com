@@ -78,12 +78,12 @@ templ Home(user sqlcgen.User) {
 						Rules	
 					</div>
 					<div
-					data-on:click="document.getElementById('locationsDialog').showModal()"
-					class="text-outline text-xl color-text cursor-pointer"
-				>
-					Locations
-				</div>
-				<a href="artists" class="text-outline text-xl color-text">Artists</a>
+						data-on:click="document.getElementById('locationsDialog').showModal()"
+						class="text-outline text-xl color-text cursor-pointer"
+					>
+						Locations
+					</div>
+					<a href="artists" class="text-outline text-xl color-text">Artists</a>
 				</div>
 			</div>
 		</div>
@@ -135,11 +135,11 @@ templ CrabspyRulesDialogBody() {
 		</div>
 		<div class="flex-col gap-2">
 			<span class="text-xs color-accent">This is what the spy sees</span>
-			<img class="location-card small" src={ StaticPath("images/location-cards/Crabspy-Card.png") }/>
+			<img class="location-card small" src={ CardSmall("Crabspy-Card") }/>
 		</div>
 		<div class="flex-col gap-2">
 			<span class="text-xs color-accent">This is what the other players see</span>
-			<img class="location-card small" src={ StaticPath("images/location-cards/Polar-Station.png") }/>
+			<img class="location-card small" src={ CardSmall("Polar-Station") }/>
 		</div>
 		<div class="text-lg font-bold mt-3">Question Phase</div>
 		<div class="text-sm">

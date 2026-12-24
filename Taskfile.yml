@@ -18,12 +18,21 @@ tasks:
     desc: Watch Go files and restart server
     cmd: air
 
+  thumbs:
+    desc: Generate resized location cards (source PNGs are untouched)
+    cmd: go run ./cmd/thumbs
+    sources:
+      - web/static/images/location-cards/*.png
+      - cmd/thumbs/*.go
+    generates:
+      - web/static/images/location-thumbs/**/*.jpg
+
   templ:build:
     desc: Generate templ files
     cmd: templ generate
   go:build:
     desc: Build for production
-    deps: [templ:build, sqlc]
+    deps: [templ:build, sqlc, thumbs]
     vars:
       COMMIT:
         sh: git rev-parse --short HEAD
@@ -42,7 +51,7 @@ tasks:
 
   default:
     desc: Run and watch with air
-    deps: [sqlc]
+    deps: [sqlc, thumbs]
     cmds:
       - air
 

@@ -255,7 +255,7 @@ templ Game(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembersRo
 		if game.SpyID == playerID {
 			<div class="text-lg text-center w-full">You are the Spy!</div>
 			<div class="flex justify-center w-full">
-				<img class="location-card" src={ StaticPath("images/location-cards/Crabspy-Card.png") }/>
+				<img class="location-card" src={ CardLarge("Crabspy-Card") }/>
 			</div>
 			<div class="flex justify-center">
 				if game.TimerRemaining() > 0 {
@@ -269,7 +269,7 @@ templ Game(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembersRo
 		} else {
 			<div class="text-xl text-center w-full">{ game.Location.Title }</div>
 			<div class="flex justify-center w-full">
-				<img class="location-card" src={ StaticPath("images/location-cards/%s.png", game.Location.Title) }/>
+				<img class="location-card" src={ CardLarge(game.Location.Title) }/>
 			</div>
 			<div class="text-xl text-center w-full">{ game.RoleAssignments[playerID] }</div>
 		}
@@ -332,13 +332,13 @@ templ Reveal(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembers
 					data-on:click={ fmt.Sprintf(`@post('/room/%s/location/%s')`, room.Code, l) }
 				>
 					{ l }
-					<img class="location-card small" src={ StaticPath("images/location-cards/%s.png", l) }/>
+					<img class="location-card small" src={ CardSmall(l) }/>
 				</div>
 			}
 		} else {
 			<div class="text-xl text-center w-full">{ game.Location.Title }</div>
 			<div class="flex justify-center w-full">
-				<img class="location-card" src={ StaticPath("images/location-cards/%s.png", game.Location.Title) }/>
+				<img class="location-card" src={ CardLarge(game.Location.Title) }/>
 			</div>
 			<div class="text-xl text-center w-full color-primary">The Crabspy is revealing the Location!</div>
 		}
@@ -375,7 +375,7 @@ templ Finish(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembers
 			<div class="color-primary text-lg">Spy Wins!</div>
 		}
 		<div class="flex justify-center w-full">
-			<img class="location-card" src={ StaticPath("images/location-cards/%s.png", game.Location.Title) }/>
+			<img class="location-card" src={ CardLarge(game.Location.Title) }/>
 		</div>
 	</div>
 }
@@ -386,7 +386,8 @@ templ LocationsDialogBody() {
 			<div class="flex-col items-center text-center" style="inline-size: 80px;">
 				<img
 					class="location-card tiny"
-					src={ StaticPath("images/location-cards/%s.png", loc.Title) }
+					loading="lazy"
+					src={ CardSmall(loc.Title) }
 				/>
 				<span class="text-xs">{ loc.Title }</span>
 			</div>
