@@ -89,7 +89,7 @@ templ Home(user sqlcgen.User) {
 		</div>
 		@Dialog("userDialog", "Choose Crabatar", UserDialogBody("userDialog"))
 		@Dialog("rulesDialog", "Crabspy Rules", CrabspyRulesDialogBody())
-		@Dialog("locationsDialog", "Locations", LocationsDialogBody())
+		@Dialog("locationsDialog", "Locations", LocationsDialogBody(AllLocationTitles()))
 	}
 }
 

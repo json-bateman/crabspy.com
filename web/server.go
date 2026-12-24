@@ -47,6 +47,42 @@ func CardSmall(title string) string {
 	return StaticPath("images/location-thumbs/sm/%s.jpg", title)
 }
 
+// assignRoles gives each non-spy player a distinct random role from roles,
+// keyed by player ID as a string (the JSON shape stored on the game). Locations
+// have fewer roles than the max player count, so once the distinct roles run
+// out, extra players get the last role in the list, which by convention is the
+// location's generic one (Customer, Visitor, Passenger, ...).
+func assignRoles(roles []string, memberIDs []int64, spyID int64) map[string]string {
+	shuffled := make([]string, len(roles))
+	copy(shuffled, roles)
+	rand.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+
+	roleMap := make(map[string]string, len(memberIDs))
+	ri := 0
+	for _, id := range memberIDs {
+		if id == spyID {
+			continue
+		}
+		role := roles[len(roles)-1]
+		if ri < len(shuffled) {
+			role = shuffled[ri]
+			ri++
+		}
+		roleMap[fmt.Sprintf("%d", id)] = role
+	}
+	return roleMap
+}
+
+// AllLocationTitles lists every location, for the reference dialogs outside
+// a game (in a game, use GameState.LocationPool so only in-play cards show).
+func AllLocationTitles() []string {
+	titles := make([]string, len(crabspy.Locations))
+	for i, l := range crabspy.Locations {
+		titles[i] = l.Title
+	}
+	return titles
+}
+
 func CardLarge(title string) string {
 	return StaticPath("images/location-thumbs/md/%s.jpg", title)
 }
@@ -501,22 +537,11 @@ func startGame(db *sql.DB, bus *eventbus.Bus) http.HandlerFunc {
 
 		pool, _ := json.Marshal(titles)
 
-		// Assign roles to non-spy players
-		roles := make([]string, len(location.Roles))
-		copy(roles, location.Roles)
-		rand.Shuffle(len(roles), func(i, j int) { roles[i], roles[j] = roles[j], roles[i] })
-		roleMap := make(map[string]string)
-		ri := 0
-		for _, m := range members {
-			if m.ID == spyID {
-				continue
-			}
-			if ri < len(roles) {
-				roleMap[fmt.Sprintf("%d", m.ID)] = roles[ri]
-				ri++
-			}
+		memberIDs := make([]int64, len(members))
+		for i, m := range members {
+			memberIDs[i] = m.ID
 		}
-		roleJSON, _ := json.Marshal(roleMap)
+		roleJSON, _ := json.Marshal(assignRoles(location.Roles, memberIDs, spyID))
 
 		game, err := q.CreateGame(r.Context(), sqlcgen.CreateGameParams{
 			RoomID:          room.ID,

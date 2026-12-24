@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,38 @@ import (
 // `go test ./...` working: a custom flag would be rejected by the other
 // packages' test binaries, which never register it.
 var headed = isTruthy(os.Getenv("CRABSPY_HEADED"))
+
+// slowmo pauses before every browser action when CRABSPY_SLOWMO is set, so a
+// headed run can be followed by eye. Takes a Go duration ("500ms", "1s") or a
+// bare number of milliseconds ("500"). While set, per-browser timeouts are
+// disabled; go test's own -timeout (default 10m) still applies.
+var slowmo = parseSlowmo(os.Getenv("CRABSPY_SLOWMO"))
+
+func parseSlowmo(v string) time.Duration {
+	if v == "" {
+		return 0
+	}
+	if ms, err := strconv.Atoi(v); err == nil {
+		return time.Duration(ms) * time.Millisecond
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		panic(fmt.Sprintf("CRABSPY_SLOWMO=%q: want a duration like 500ms or a number of ms", v))
+	}
+	return d
+}
+
+// run is chromedp.Run with an optional slowmo pause before each action.
+func run(ctx context.Context, actions ...chromedp.Action) error {
+	if slowmo <= 0 {
+		return chromedp.Run(ctx, actions...)
+	}
+	slowed := make([]chromedp.Action, 0, len(actions)*2)
+	for _, a := range actions {
+		slowed = append(slowed, chromedp.Sleep(slowmo), a)
+	}
+	return chromedp.Run(ctx, slowed...)
+}
 
 func isTruthy(v string) bool {
 	switch strings.ToLower(v) {
@@ -77,11 +110,12 @@ func newTestServer(t *testing.T) (*httptest.Server, *sql.DB) {
 func newBrowserCtx(t *testing.T, timeout time.Duration) context.Context {
 	t.Helper()
 	ctx, cancel := chromedp.NewContext(sharedAllocCtx)
+	t.Cleanup(cancel)
+	if slowmo > 0 {
+		return ctx // slowed steps would blow the per-test budgets
+	}
 	ctx, cancelTimeout := context.WithTimeout(ctx, timeout)
-	t.Cleanup(func() {
-		cancelTimeout()
-		cancel()
-	})
+	t.Cleanup(cancelTimeout)
 	return ctx
 }
 
@@ -104,7 +138,7 @@ func createUser(t *testing.T, db *sql.DB, username, secret string) sqlcgen.User 
 // loginAs navigates to /login and joins with the given name and secret.
 func loginAs(t *testing.T, ctx context.Context, srv *httptest.Server, username, secret string) {
 	t.Helper()
-	if err := chromedp.Run(ctx,
+	if err := run(ctx,
 		chromedp.Navigate(srv.URL+"/login"),
 		chromedp.WaitVisible(`#login-name`),
 	); err != nil {
@@ -126,7 +160,7 @@ func loginAs(t *testing.T, ctx context.Context, srv *httptest.Server, username, 
 // until it appears.
 func hostCreateRoom(t *testing.T, ctx context.Context, srv *httptest.Server, name string) string {
 	t.Helper()
-	if err := chromedp.Run(ctx,
+	if err := run(ctx,
 		chromedp.Navigate(srv.URL+"/host"),
 		chromedp.WaitVisible(`#room-name`),
 	); err != nil {
@@ -135,7 +169,7 @@ func hostCreateRoom(t *testing.T, ctx context.Context, srv *httptest.Server, nam
 	}
 	submitUntil(t, ctx, `button.btn`, setDatastarInput(`#room-name`, name))
 	var location string
-	if err := chromedp.Run(ctx,
+	if err := run(ctx,
 		chromedp.Evaluate(`document.querySelector('button.btn').click()`, nil),
 		chromedp.WaitVisible(`span.color-accent.font-bold`),
 		chromedp.Location(&location),
@@ -170,7 +204,7 @@ func submitUntil(t *testing.T, ctx context.Context, confirmSel string, actions .
 	t.Helper()
 	var lastErr error
 	for range 30 {
-		_ = chromedp.Run(ctx, actions...)
+		_ = run(ctx, actions...)
 		waitCtx, cancel := context.WithTimeout(ctx, time.Second)
 		lastErr = chromedp.Run(waitCtx, chromedp.WaitVisible(confirmSel))
 		cancel()
@@ -205,7 +239,7 @@ func TestTripcodeLogin(t *testing.T) {
 	// Joining with a fresh secret creates the user on the fly.
 	loginAs(t, ctx, srv, "testuser", "crabby-secret")
 	var location string
-	if err := chromedp.Run(ctx, chromedp.Location(&location)); err != nil {
+	if err := run(ctx, chromedp.Location(&location)); err != nil {
 		t.Fatalf("location: %v", err)
 	}
 	if location != srv.URL+"/" {
@@ -236,7 +270,7 @@ func TestLoginEmptyNameRejected(t *testing.T) {
 	srv, _ := newTestServer(t)
 	ctx := newBrowserCtx(t, 15*time.Second)
 
-	if err := chromedp.Run(ctx,
+	if err := run(ctx,
 		chromedp.Navigate(srv.URL+"/login"),
 		chromedp.WaitVisible(`#login-name`),
 	); err != nil {
@@ -247,7 +281,7 @@ func TestLoginEmptyNameRejected(t *testing.T) {
 		chromedp.Click(`button.btn-accent`),
 	)
 	var errText string
-	if err := chromedp.Run(ctx, chromedp.Text(`.color-error`, &errText)); err != nil {
+	if err := run(ctx, chromedp.Text(`.color-error`, &errText)); err != nil {
 		t.Fatal(err)
 	}
 	if errText == "" {
@@ -261,7 +295,7 @@ func TestUnauthenticatedRedirectsToLogin(t *testing.T) {
 	ctx := newBrowserCtx(t, 10*time.Second)
 
 	var location string
-	if err := chromedp.Run(ctx,
+	if err := run(ctx,
 		chromedp.Navigate(srv.URL+"/"),
 		chromedp.Location(&location),
 	); err != nil {
@@ -307,7 +341,7 @@ func TestRoomFull(t *testing.T) {
 		wg.Go(func() {
 			pCtx := newBrowserCtx(t, 20*time.Second)
 			loginAs(t, pCtx, srv, username, username)
-			if err := chromedp.Run(pCtx,
+			if err := run(pCtx,
 				chromedp.Navigate(roomURL),
 				chromedp.WaitVisible(`span.color-accent.font-bold`),
 			); err != nil {
@@ -324,7 +358,7 @@ func TestRoomFull(t *testing.T) {
 	loginAs(t, overCtx, srv, "player9", "player9")
 
 	var overLocation string
-	if err := chromedp.Run(overCtx,
+	if err := run(overCtx,
 		chromedp.Navigate(roomURL),
 		chromedp.WaitVisible(`a.btn-primary[href="/"]`), // only on /full page
 		chromedp.Location(&overLocation),
@@ -446,7 +480,7 @@ func TestPlayThroughGame(t *testing.T) {
 		ctxs[i] = newBrowserCtx(t, 20*time.Second)
 		wg.Go(func() {
 			loginAs(t, ctxs[i], srv, username, username)
-			if err := chromedp.Run(ctxs[i],
+			if err := run(ctxs[i],
 				chromedp.Navigate(roomURL),
 				chromedp.WaitVisible(`span.color-accent.font-bold`),
 			); err != nil {
@@ -458,10 +492,10 @@ func TestPlayThroughGame(t *testing.T) {
 	wg.Wait()
 
 	// Host starts the game once all 8 are in (button is enabled at >= 3 players).
-	if err := chromedp.Run(ctxs[1],
+	if err := run(ctxs[1],
 		chromedp.WaitVisible(`button.btn-primary:not([disabled])`),
 		chromedp.Evaluate(clickButtonByText("Start Game"), nil),
-		chromedp.WaitVisible(`.location-card`), // Game view rendered
+		chromedp.WaitVisible(`.location-card:not(.tiny)`), // Game view rendered (.tiny ones sit in the hidden locations dialog)
 	); err != nil {
 		screenshot(t, ctxs[1], "playthrough-start-failure")
 		t.Fatalf("start game: %v", err)
@@ -473,7 +507,7 @@ func TestPlayThroughGame(t *testing.T) {
 	// chromedp locating the element and the synthetic click landing, causing
 	// the click to silently miss.
 	var accused bool
-	if err := chromedp.Run(ctxs[2],
+	if err := run(ctxs[2],
 		chromedp.WaitVisible(`.border-2.rounded-2.cursor-pointer`), // pause button
 		chromedp.Evaluate(`document.querySelector('.border-2.rounded-2.cursor-pointer').click()`, nil),
 		chromedp.WaitVisible(`button.btn-small`), // "Accuse" buttons appear
@@ -499,7 +533,7 @@ func TestPlayThroughGame(t *testing.T) {
 	// an 8-player room, which is unanimous and ends the game.
 	for i := 3; i <= totalPlayers; i++ {
 		var voted bool
-		if err := chromedp.Run(ctxs[i],
+		if err := run(ctxs[i],
 			chromedp.WaitVisible(`button.btn-small`), // "Spy!" / "Not!" buttons
 			chromedp.Evaluate(clickButtonByText("Spy!"), &voted),
 		); err != nil {
@@ -515,7 +549,7 @@ func TestPlayThroughGame(t *testing.T) {
 	// The game should now be finished for every player. Check the host and one
 	// voter both land on the finish screen.
 	for _, i := range []int{1, totalPlayers} {
-		if err := chromedp.Run(ctxs[i],
+		if err := run(ctxs[i],
 			chromedp.WaitVisible(`//div[contains(text(), 'Great Crabbining')]`, chromedp.BySearch),
 		); err != nil {
 			screenshot(t, ctxs[i], fmt.Sprintf("playthrough-finish-ctx%d", i))

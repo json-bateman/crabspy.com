@@ -1,7 +1,6 @@
 package web
 
 import (
-	"crabspy"
 	"crabspy/sql/sqlcgen"
 	"encoding/json"
 	"fmt"
@@ -180,7 +179,7 @@ templ Lobby(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembersR
 	</div>
 	@Dialog("historyDialog", "Last Game", HistoryDialog(game))
 	@Dialog("scoreDialog", "Score", ScoreDialog(members))
-	@Dialog("locationsDialog", "Locations", LocationsDialogBody())
+	@Dialog("locationsDialog", "Locations", LocationsDialogBody(AllLocationTitles()))
 	@Dialog("rulesDialog", "Crabspy Rules", CrabspyRulesDialogBody())
 }
 
@@ -251,6 +250,15 @@ templ Game(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembersRo
 					</svg>
 				</div>
 			}
+			<div
+				data-on:click="document.getElementById('game-locations-dialog').showModal()"
+				class="flex-col items-center color-text hover-text cursor-pointer"
+			>
+				<span>
+					@LocationsSVG()
+				</span>
+				<span class="text-xs uppercase font-bold">locations</span>
+			</div>
 		</div>
 		if game.SpyID == playerID {
 			<div class="text-lg text-center w-full">You are the Spy!</div>
@@ -320,6 +328,9 @@ templ Game(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembersRo
 			</div>
 		}
 	</div>
+	// Separate id from the lobby's locationsDialog: dialogs ignore morphs, so a
+	// shared id would keep the lobby's full list when the page morphs to the game.
+	@Dialog("game-locations-dialog", "Locations In Play", LocationsDialogBody(game.LocationPool))
 	@Dialog("return-lobby-dialog", "Return to Lobby?", ReturnLobbyDialogBody("return-lobby-dialog", room.Code))
 	@Dialog("reveal-dialog", "This will end the game, proceed?", RevealLocationDialog("reveal-dialog", room.Code))
 }
@@ -380,16 +391,16 @@ templ Finish(room sqlcgen.Room, game GameState, members []sqlcgen.GetRoomMembers
 	</div>
 }
 
-templ LocationsDialogBody() {
+templ LocationsDialogBody(titles []string) {
 	<div class="flex flex-wrap gap-2 justify-center overflow-auto">
-		for _, loc := range crabspy.Locations {
+		for _, title := range titles {
 			<div class="flex-col items-center text-center" style="inline-size: 80px;">
 				<img
 					class="location-card tiny"
 					loading="lazy"
-					src={ CardSmall(loc.Title) }
+					src={ CardSmall(title) }
 				/>
-				<span class="text-xs">{ loc.Title }</span>
+				<span class="text-xs">{ title }</span>
 			</div>
 		}
 	</div>
